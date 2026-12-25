@@ -1,0 +1,480 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// 1. Collection `subjects` (ID: `<uid>_y<1|2>_<templateKey>` for template subjects,
+//    or `<uid>_custom_<id>` for user-created subjects):
+//    ownerId (string, immutable, <=128), templateKey (string|null, immutable, <=64),
+//    schoolYear (int 1..2, immutable), name (string 1..100), shortName (string 1..12),
+//    category ('pflicht'|'wahlpflicht'|'zusatz'), weeklyHours (number 0.5..20),
+//    closesInYear1 (bool), isPromotionSubject (bool), isExamEligible (bool), isExamSubject (bool),
+//    weightSA (int 0..10), weightEx (int 0..10), sortOrder (int 0..1000), archived (bool),
+//    examWrittenGrade (int 1..6|null), examOralGrade (int 1..6|null),
+//    computedSaAvg (number 1..6|null), computedExAvg (number 1..6|null), computedExactAvg (number 1..6|null),
+//    computedFinalGrade (int 1..6|null), computedExamFinalGrade (int 1..6|null),
+//    gradeCount (int 0..200), createdAt (string <=40, immutable), updatedAt (string <=40).
+// 2. Collection `grades` (ID: auto-ID or deterministic import ID):
+//    ownerId (string, immutable, <=128), subjectId (string <=192, immutable, verified owned parent),
+//    schoolYear (int 1..2, immutable, matches parent subject), type ('SA'|'EX'), value (int 1..6),
+//    title (string 1..100), date (string 1..20), achievedPoints (number 0..10000|null),
+//    maxPoints (number 0.5..10000|null), note (string <=300|null),
+//    createdAt (string <=40, immutable), updatedAt (string <=40).
+// 3. Collection `academicProfiles` (ID: `<uid>`):
+//    ownerId (string == profileId, immutable, <=128), activeSchoolYear ('1'|'2'|'all'),
+//    gradingKeyThresholds (map: grade1..grade5 numbers strictly descending, grade1<=100, grade4>=1, grade5>=0),
+//    seededYears (list <=2 of unique ints in [1, 2]),
+//    seededCalendarPacks (optional list <=5 of pack ID strings),
+//    summaryYear1/summaryYear2/summaryCertificate (map|null with matching scope '1'/'2'/'all'),
+//    updatedAt (string <=40).
+// 4. Collection `webuntisSnapshots` (ID: `<uid>`, contains NO credentials or secrets):
+//    ownerId (string == snapshotId, immutable, <=128), serverHost (string *.webuntis.com, <=120),
+//    schoolName (string 1..100), schoolYearName (string 1..64), schoolYearStart/End (YYYY-MM-DD),
+//    attendanceTargetPercent (number 50..100), timegrid (list <=30), lessons (list <=2500),
+//    absences (list <=500), holidays (list <=50), discoveredSubjects (list <=80),
+//    absencesStatus ('ok'|'unavailable'), absencesNote (string <=300|null),
+//    syncedAt (string <=40), updatedAt (string <=40).
+// 5. Collection `calendarEvents` (ID: `<uid>_seed_<seedKey>` or `<uid>_ev_<id>`):
+//    ownerId (string, immutable, <=128), seedKey (string|null, immutable, <=64),
+//    title (string 1..60), description (string <=600), date (YYYY-MM-DD),
+//    allDay (bool), startTime (int HHMM|null), endTime (int HHMM|null, > startTime when !allDay),
+//    timeLabel (string <=40|null), category ('exam'|'event'|'class'|'deadline'),
+//    createdAt (string <=40, immutable), updatedAt (string <=40).
+//
+// Access Matrix:
+// - `subjects`: get/list/delete: owner only (`resource.data.ownerId == request.auth.uid`);
+//               create: owner only (`request.resource.data.ownerId == request.auth.uid`, caller-namespaced subjectId,
+//                       valid schema, zero initial computed state);
+//               update: owner only (`ownerId`, `createdAt`, `templateKey`, `schoolYear` immutable, valid schema).
+// - `grades`: get/list/delete: owner only (`resource.data.ownerId == request.auth.uid`);
+//             create: owner only (`request.resource.data.ownerId == request.auth.uid`, valid schema,
+//                     parent subject exists, owned by caller, and schoolYear matches parent);
+//             update: owner only (`ownerId`, `subjectId`, `schoolYear`, `createdAt` immutable, valid schema).
+// - `academicProfiles`: get: owner only (`profileId == request.auth.uid`);
+//                       list/delete: owner only (`profileId == request.auth.uid && resource.data.ownerId == request.auth.uid`);
+//                       create/update: owner only (`profileId == request.auth.uid`, `ownerId` immutable, valid schema).
+// - `webuntisSnapshots`: get: owner only (`snapshotId == request.auth.uid`);
+//                        list/delete: owner only (`snapshotId == request.auth.uid && resource.data.ownerId == request.auth.uid`);
+//                        create/update: owner only (`snapshotId == request.auth.uid`, `ownerId` immutable, valid schema).
+// - `calendarEvents`: get/list/delete: owner only (`resource.data.ownerId == request.auth.uid`);
+//                     create: owner only (`request.resource.data.ownerId == request.auth.uid`, caller-namespaced eventId, valid schema);
+//                     update: owner only (`ownerId`, `seedKey`, `createdAt` immutable, valid schema).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidIsoString(val) {
+      return val is string && val.size() >= 10 && val.size() <= 40;
+    }
+
+    function isOptionalGradeInt(val) {
+      return val == null || (val is int && val >= 1 && val <= 6);
+    }
+
+    function isOptionalGradeNum(val) {
+      return val == null || (val is number && val >= 1 && val <= 6);
+    }
+
+    function isValidSubjectIdForOwner(subjectId, data) {
+      return subjectId is string
+        && subjectId.size() > 0
+        && subjectId.size() <= 192
+        && (
+          (data.templateKey != null
+            && subjectId == request.auth.uid + '_y' + string(data.schoolYear) + '_' + data.templateKey)
+          || (data.templateKey == null
+            && subjectId.matches('^' + request.auth.uid + '_custom_[A-Za-z0-9_-]+$'))
+        );
+    }
+
+    function isValidSubject(data) {
+      let allowed = [
+        'ownerId',
+        'templateKey',
+        'schoolYear',
+        'name',
+        'shortName',
+        'category',
+        'weeklyHours',
+        'closesInYear1',
+        'isPromotionSubject',
+        'isExamEligible',
+        'isExamSubject',
+        'weightSA',
+        'weightEx',
+        'sortOrder',
+        'archived',
+        'examWrittenGrade',
+        'examOralGrade',
+        'computedSaAvg',
+        'computedExAvg',
+        'computedExactAvg',
+        'computedFinalGrade',
+        'computedExamFinalGrade',
+        'gradeCount',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasRequiredFields(data, allowed)
+        && hasOnlyAllowedFields(data, allowed)
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && (data.templateKey == null || (data.templateKey is string && data.templateKey.size() > 0 && data.templateKey.size() <= 64 && data.templateKey.matches('^[a-z0-9-]+$')))
+        && data.schoolYear is int && data.schoolYear in [1, 2]
+        && data.name is string && data.name.size() > 0 && data.name.size() <= 100
+        && data.shortName is string && data.shortName.size() > 0 && data.shortName.size() <= 12
+        && data.category is string && data.category in ['pflicht', 'wahlpflicht', 'zusatz']
+        && data.weeklyHours is number && data.weeklyHours >= 0.5 && data.weeklyHours <= 20
+        && data.closesInYear1 is bool
+        && data.isPromotionSubject is bool
+        && data.isExamEligible is bool
+        && data.isExamSubject is bool
+        && data.weightSA is int && data.weightSA >= 0 && data.weightSA <= 10
+        && data.weightEx is int && data.weightEx >= 0 && data.weightEx <= 10
+        && data.sortOrder is int && data.sortOrder >= 0 && data.sortOrder <= 1000
+        && data.archived is bool
+        && isOptionalGradeInt(data.examWrittenGrade)
+        && isOptionalGradeInt(data.examOralGrade)
+        && (data.examWrittenGrade != null || data.examOralGrade == null)
+        && isOptionalGradeNum(data.computedSaAvg)
+        && isOptionalGradeNum(data.computedExAvg)
+        && isOptionalGradeNum(data.computedExactAvg)
+        && isOptionalGradeInt(data.computedFinalGrade)
+        && isOptionalGradeInt(data.computedExamFinalGrade)
+        && data.gradeCount is int && data.gradeCount >= 0 && data.gradeCount <= 200
+        && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
+    function isValidGradeEntry(data) {
+      let allowed = [
+        'ownerId',
+        'subjectId',
+        'schoolYear',
+        'type',
+        'value',
+        'title',
+        'date',
+        'achievedPoints',
+        'maxPoints',
+        'note',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasRequiredFields(data, allowed)
+        && hasOnlyAllowedFields(data, allowed)
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.subjectId is string && data.subjectId.size() > 0 && data.subjectId.size() <= 192
+        && data.schoolYear is int && data.schoolYear in [1, 2]
+        && data.type is string && data.type in ['SA', 'EX']
+        && data.value is int && data.value >= 1 && data.value <= 6
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 100
+        && data.date is string && data.date.size() > 0 && data.date.size() <= 20
+        && (data.achievedPoints == null || (data.achievedPoints is number && data.achievedPoints >= 0 && data.achievedPoints <= 10000))
+        && (data.maxPoints == null || (data.maxPoints is number && data.maxPoints >= 0.5 && data.maxPoints <= 10000))
+        && (data.note == null || (data.note is string && data.note.size() <= 300))
+        && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
+    function parentSubjectOwnedAndMatches(data) {
+      let parentPath = /databases/$(database)/documents/subjects/$(data.subjectId);
+      return exists(parentPath)
+        && get(parentPath).data.ownerId == request.auth.uid
+        && get(parentPath).data.schoolYear == data.schoolYear;
+    }
+
+    function isValidGradingKey(k) {
+      let allowed = ['grade1', 'grade2', 'grade3', 'grade4', 'grade5'];
+      return k is map
+        && k.keys().hasAll(allowed)
+        && k.keys().hasOnly(allowed)
+        && k.grade1 is number
+        && k.grade2 is number
+        && k.grade3 is number
+        && k.grade4 is number
+        && k.grade5 is number
+        && k.grade1 <= 100
+        && k.grade1 > k.grade2
+        && k.grade2 > k.grade3
+        && k.grade3 > k.grade4
+        && k.grade4 >= 1
+        && k.grade4 > k.grade5
+        && k.grade5 >= 0;
+    }
+
+    function isValidSeededYears(years) {
+      return years is list
+        && years.size() <= 2
+        && (years.size() == 0 || (years[0] is int && years[0] in [1, 2]))
+        && (years.size() < 2 || (years[1] is int && years[1] in [1, 2] && years[1] != years[0]));
+    }
+
+    function isValidOptionalSummary(s, expectedScope) {
+      let allowed = [
+        'scope',
+        'overallAvg',
+        'exactTrendAvg',
+        'wordVerdict',
+        'examSubjectsAvg',
+        'ratedSubjectCount',
+        'totalSubjectCount',
+        'ratedExamSubjectCount',
+        'totalExamSubjectCount',
+        'usedPrognosisCount'
+      ];
+      return s == null
+        || (
+          s is map
+          && s.keys().hasAll(allowed)
+          && s.keys().hasOnly(allowed)
+          && s.scope is string && s.scope == expectedScope
+          && isOptionalGradeNum(s.overallAvg)
+          && isOptionalGradeNum(s.exactTrendAvg)
+          && (s.wordVerdict == null || (s.wordVerdict is string && s.wordVerdict in ['sehr gut', 'gut', 'befriedigend', 'ausreichend', 'nicht bestanden']))
+          && isOptionalGradeNum(s.examSubjectsAvg)
+          && s.ratedSubjectCount is int && s.ratedSubjectCount >= 0 && s.ratedSubjectCount <= 200
+          && s.totalSubjectCount is int && s.totalSubjectCount >= 0 && s.totalSubjectCount <= 200
+          && s.ratedExamSubjectCount is int && s.ratedExamSubjectCount >= 0 && s.ratedExamSubjectCount <= 50
+          && s.totalExamSubjectCount is int && s.totalExamSubjectCount >= 0 && s.totalExamSubjectCount <= 50
+          && s.usedPrognosisCount is int && s.usedPrognosisCount >= 0 && s.usedPrognosisCount <= 50
+        );
+    }
+
+    function isValidPackId(val) {
+      return val is string && val.size() > 0 && val.size() <= 64 && val.matches('^[a-z0-9-]+$');
+    }
+
+    function isValidSeededCalendarPacks(packs) {
+      return packs is list
+        && packs.size() <= 5
+        && (packs.size() < 1 || isValidPackId(packs[0]))
+        && (packs.size() < 2 || isValidPackId(packs[1]))
+        && (packs.size() < 3 || isValidPackId(packs[2]))
+        && (packs.size() < 4 || isValidPackId(packs[3]))
+        && (packs.size() < 5 || isValidPackId(packs[4]));
+    }
+
+    function isValidAcademicProfile(data) {
+      let required = [
+        'ownerId',
+        'activeSchoolYear',
+        'gradingKeyThresholds',
+        'seededYears',
+        'summaryYear1',
+        'summaryYear2',
+        'summaryCertificate',
+        'updatedAt'
+      ];
+      let allowed = [
+        'ownerId',
+        'activeSchoolYear',
+        'gradingKeyThresholds',
+        'seededYears',
+        'seededCalendarPacks',
+        'summaryYear1',
+        'summaryYear2',
+        'summaryCertificate',
+        'updatedAt'
+      ];
+      return hasRequiredFields(data, required)
+        && hasOnlyAllowedFields(data, allowed)
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.activeSchoolYear is string && data.activeSchoolYear in ['1', '2', 'all']
+        && isValidGradingKey(data.gradingKeyThresholds)
+        && isValidSeededYears(data.seededYears)
+        && (!('seededCalendarPacks' in data) || isValidSeededCalendarPacks(data.seededCalendarPacks))
+        && isValidOptionalSummary(data.summaryYear1, '1')
+        && isValidOptionalSummary(data.summaryYear2, '2')
+        && isValidOptionalSummary(data.summaryCertificate, 'all')
+        && isValidIsoString(data.updatedAt);
+    }
+
+    function isValidDateString(val) {
+      return val is string
+        && val.size() == 10
+        && val.matches('^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function isValidHhmm(val) {
+      return val is int && val >= 0 && val <= 2359 && (val % 100) < 60;
+    }
+
+    function isValidWebUntisSnapshot(data) {
+      let allowed = [
+        'ownerId',
+        'serverHost',
+        'schoolName',
+        'schoolYearName',
+        'schoolYearStart',
+        'schoolYearEnd',
+        'attendanceTargetPercent',
+        'timegrid',
+        'lessons',
+        'absences',
+        'holidays',
+        'discoveredSubjects',
+        'absencesStatus',
+        'absencesNote',
+        'syncedAt',
+        'updatedAt'
+      ];
+      return hasRequiredFields(data, allowed)
+        && hasOnlyAllowedFields(data, allowed)
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && data.serverHost is string && data.serverHost.size() > 0 && data.serverHost.size() <= 120
+        && data.serverHost.matches('^[a-z0-9-]+([.][a-z0-9-]+)*[.]webuntis[.]com$')
+        && data.schoolName is string && data.schoolName.size() > 0 && data.schoolName.size() <= 100
+        && data.schoolYearName is string && data.schoolYearName.size() > 0 && data.schoolYearName.size() <= 64
+        && isValidDateString(data.schoolYearStart)
+        && isValidDateString(data.schoolYearEnd)
+        && data.schoolYearEnd >= data.schoolYearStart
+        && data.attendanceTargetPercent is number && data.attendanceTargetPercent >= 50 && data.attendanceTargetPercent <= 100
+        && data.timegrid is list && data.timegrid.size() <= 30
+        && data.lessons is list && data.lessons.size() <= 2500
+        && data.absences is list && data.absences.size() <= 500
+        && data.holidays is list && data.holidays.size() <= 50
+        && data.discoveredSubjects is list && data.discoveredSubjects.size() <= 80
+        && data.absencesStatus is string && data.absencesStatus in ['ok', 'unavailable']
+        && (data.absencesNote == null || (data.absencesNote is string && data.absencesNote.size() <= 300))
+        && isValidIsoString(data.syncedAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
+    function isValidCalendarEventIdForOwner(eventId, data) {
+      return eventId is string
+        && eventId.size() > 0
+        && eventId.size() <= 192
+        && (
+          (data.seedKey != null
+            && eventId == request.auth.uid + '_seed_' + data.seedKey)
+          || (data.seedKey == null
+            && eventId.matches('^' + request.auth.uid + '_ev_[A-Za-z0-9_-]+$'))
+        );
+    }
+
+    function isValidCalendarEvent(data) {
+      let allowed = [
+        'ownerId',
+        'seedKey',
+        'title',
+        'description',
+        'date',
+        'allDay',
+        'startTime',
+        'endTime',
+        'timeLabel',
+        'category',
+        'createdAt',
+        'updatedAt'
+      ];
+      return hasRequiredFields(data, allowed)
+        && hasOnlyAllowedFields(data, allowed)
+        && data.ownerId is string && data.ownerId.size() > 0 && data.ownerId.size() <= 128
+        && (data.seedKey == null || (data.seedKey is string && data.seedKey.size() > 0 && data.seedKey.size() <= 64 && data.seedKey.matches('^[a-z0-9-]+$')))
+        && data.title is string && data.title.size() > 0 && data.title.size() <= 60
+        && data.description is string && data.description.size() <= 600
+        && isValidDateString(data.date)
+        && data.allDay is bool
+        && (
+          (data.allDay == true && data.startTime == null && data.endTime == null)
+          || (data.allDay == false && isValidHhmm(data.startTime) && isValidHhmm(data.endTime) && data.endTime > data.startTime)
+        )
+        && (data.timeLabel == null || (data.timeLabel is string && data.timeLabel.size() <= 40))
+        && data.category is string && data.category in ['exam', 'event', 'class', 'deadline']
+        && isValidIsoString(data.createdAt)
+        && isValidIsoString(data.updatedAt);
+    }
+
+    match /subjects/{subjectId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && isValidSubject(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidSubjectIdForOwner(subjectId, request.resource.data)
+        && request.resource.data.gradeCount == 0
+        && request.resource.data.computedSaAvg == null
+        && request.resource.data.computedExAvg == null
+        && request.resource.data.computedExactAvg == null
+        && request.resource.data.computedFinalGrade == null
+        && request.resource.data.computedExamFinalGrade == null;
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt', 'templateKey', 'schoolYear'])
+        && isValidSubject(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /grades/{gradeId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && isValidGradeEntry(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && parentSubjectOwnedAndMatches(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'subjectId', 'schoolYear', 'createdAt'])
+        && isValidGradeEntry(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /academicProfiles/{profileId} {
+      allow get: if isOwner(profileId);
+      allow list: if isOwner(profileId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner(profileId)
+        && isValidAcademicProfile(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isOwner(profileId)
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidAcademicProfile(request.resource.data);
+      allow delete: if isOwner(profileId) && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /webuntisSnapshots/{snapshotId} {
+      allow get: if isOwner(snapshotId);
+      allow list: if isOwner(snapshotId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isOwner(snapshotId)
+        && isValidWebUntisSnapshot(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid;
+      allow update: if isOwner(snapshotId)
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId'])
+        && isValidWebUntisSnapshot(request.resource.data);
+      allow delete: if isOwner(snapshotId) && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /calendarEvents/{eventId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && isValidCalendarEvent(request.resource.data)
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidCalendarEventIdForOwner(eventId, request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'seedKey', 'createdAt'])
+        && isValidCalendarEvent(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

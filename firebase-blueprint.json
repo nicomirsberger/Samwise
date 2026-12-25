@@ -1,0 +1,236 @@
+{
+  "entities": {
+    "Subject": {
+      "title": "Subject",
+      "description": "A school subject in Year 1 or Year 2 with persisted computed averages.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "templateKey": { "type": ["string", "null"], "maxLength": 64 },
+        "schoolYear": { "type": "integer", "minimum": 1, "maximum": 2 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "shortName": { "type": "string", "minLength": 1, "maxLength": 12 },
+        "category": { "type": "string", "enum": ["pflicht", "wahlpflicht", "zusatz"] },
+        "weeklyHours": { "type": "number", "minimum": 0.5, "maximum": 20 },
+        "closesInYear1": { "type": "boolean" },
+        "isPromotionSubject": { "type": "boolean" },
+        "isExamEligible": { "type": "boolean" },
+        "isExamSubject": { "type": "boolean" },
+        "weightSA": { "type": "integer", "minimum": 0, "maximum": 10 },
+        "weightEx": { "type": "integer", "minimum": 0, "maximum": 10 },
+        "sortOrder": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "archived": { "type": "boolean" },
+        "examWrittenGrade": { "type": ["integer", "null"], "minimum": 1, "maximum": 6 },
+        "examOralGrade": { "type": ["integer", "null"], "minimum": 1, "maximum": 6 },
+        "computedSaAvg": { "type": ["number", "null"], "minimum": 1, "maximum": 6 },
+        "computedExAvg": { "type": ["number", "null"], "minimum": 1, "maximum": 6 },
+        "computedExactAvg": { "type": ["number", "null"], "minimum": 1, "maximum": 6 },
+        "computedFinalGrade": { "type": ["integer", "null"], "minimum": 1, "maximum": 6 },
+        "computedExamFinalGrade": { "type": ["integer", "null"], "minimum": 1, "maximum": 6 },
+        "gradeCount": { "type": "integer", "minimum": 0, "maximum": 200 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "templateKey",
+        "schoolYear",
+        "name",
+        "shortName",
+        "category",
+        "weeklyHours",
+        "closesInYear1",
+        "isPromotionSubject",
+        "isExamEligible",
+        "isExamSubject",
+        "weightSA",
+        "weightEx",
+        "sortOrder",
+        "archived",
+        "examWrittenGrade",
+        "examOralGrade",
+        "computedSaAvg",
+        "computedExAvg",
+        "computedExactAvg",
+        "computedFinalGrade",
+        "computedExamFinalGrade",
+        "gradeCount",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "GradeEntry": {
+      "title": "GradeEntry",
+      "description": "An individual Schulaufgabe (SA) or Ex / kleiner Leistungsnachweis (EX) grade in whole grades 1-6.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "subjectId": { "type": "string", "minLength": 1, "maxLength": 192 },
+        "schoolYear": { "type": "integer", "minimum": 1, "maximum": 2 },
+        "type": { "type": "string", "enum": ["SA", "EX"] },
+        "value": { "type": "integer", "minimum": 1, "maximum": 6 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "date": { "type": "string", "maxLength": 20 },
+        "achievedPoints": { "type": ["number", "null"], "minimum": 0, "maximum": 10000 },
+        "maxPoints": { "type": ["number", "null"], "minimum": 0.5, "maximum": 10000 },
+        "note": { "type": ["string", "null"], "maxLength": 300 },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "subjectId",
+        "schoolYear",
+        "type",
+        "value",
+        "title",
+        "date",
+        "achievedPoints",
+        "maxPoints",
+        "note",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AcademicProfile": {
+      "title": "AcademicProfile",
+      "description": "Per-user school configuration, customizable grading key, and persisted summary snapshots.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "activeSchoolYear": { "type": "string", "enum": ["1", "2", "all"] },
+        "gradingKeyThresholds": {
+          "type": "object",
+          "properties": {
+            "grade1": { "type": "number", "minimum": 1, "maximum": 100 },
+            "grade2": { "type": "number", "minimum": 1, "maximum": 100 },
+            "grade3": { "type": "number", "minimum": 1, "maximum": 100 },
+            "grade4": { "type": "number", "minimum": 1, "maximum": 100 },
+            "grade5": { "type": "number", "minimum": 0, "maximum": 100 }
+          },
+          "required": ["grade1", "grade2", "grade3", "grade4", "grade5"]
+        },
+        "seededYears": {
+          "type": "array",
+          "maxItems": 2,
+          "items": { "type": "integer", "enum": [1, 2] }
+        },
+        "seededCalendarPacks": {
+          "type": "array",
+          "maxItems": 5,
+          "items": { "type": "string", "maxLength": 64 }
+        },
+        "summaryYear1": { "type": ["object", "null"] },
+        "summaryYear2": { "type": ["object", "null"] },
+        "summaryCertificate": { "type": ["object", "null"] },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "activeSchoolYear",
+        "gradingKeyThresholds",
+        "seededYears",
+        "summaryYear1",
+        "summaryYear2",
+        "summaryCertificate",
+        "updatedAt"
+      ]
+    },
+    "WebUntisSnapshot": {
+      "title": "WebUntisSnapshot",
+      "description": "Per-user cached WebUntis timetable, absences, holidays, discovered subjects, and attendance target (contains no credentials or secrets).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "serverHost": { "type": "string", "maxLength": 120 },
+        "schoolName": { "type": "string", "maxLength": 100 },
+        "schoolYearName": { "type": "string", "maxLength": 64 },
+        "schoolYearStart": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "schoolYearEnd": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "attendanceTargetPercent": { "type": "number", "minimum": 50, "maximum": 100 },
+        "timegrid": { "type": "array", "maxItems": 30 },
+        "lessons": { "type": "array", "maxItems": 2500 },
+        "absences": { "type": "array", "maxItems": 500 },
+        "holidays": { "type": "array", "maxItems": 50 },
+        "discoveredSubjects": { "type": "array", "maxItems": 80 },
+        "absencesStatus": { "type": "string", "enum": ["ok", "unavailable"] },
+        "absencesNote": { "type": ["string", "null"], "maxLength": 300 },
+        "syncedAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "serverHost",
+        "schoolName",
+        "schoolYearName",
+        "schoolYearStart",
+        "schoolYearEnd",
+        "attendanceTargetPercent",
+        "timegrid",
+        "lessons",
+        "absences",
+        "holidays",
+        "discoveredSubjects",
+        "absencesStatus",
+        "absencesNote",
+        "syncedAt",
+        "updatedAt"
+      ]
+    },
+    "CalendarEvent": {
+      "title": "CalendarEvent",
+      "description": "User-owned school calendar event or Saturday class block displayed in the timetable and Termine overview (does not affect WebUntis attendance calculations).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128 },
+        "seedKey": { "type": ["string", "null"], "maxLength": 64 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "description": { "type": "string", "maxLength": 600 },
+        "date": { "type": "string", "minLength": 10, "maxLength": 10 },
+        "allDay": { "type": "boolean" },
+        "startTime": { "type": ["integer", "null"], "minimum": 0, "maximum": 2359 },
+        "endTime": { "type": ["integer", "null"], "minimum": 1, "maximum": 2359 },
+        "timeLabel": { "type": ["string", "null"], "maxLength": 40 },
+        "category": { "type": "string", "enum": ["exam", "event", "class", "deadline"] },
+        "createdAt": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "maxLength": 40 }
+      },
+      "required": [
+        "ownerId",
+        "seedKey",
+        "title",
+        "description",
+        "date",
+        "allDay",
+        "startTime",
+        "endTime",
+        "timeLabel",
+        "category",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/subjects/{subjectId}": {
+      "schema": "Subject",
+      "description": "Flat ownerId-scoped collection of user subjects with persisted computed grades."
+    },
+    "/grades/{gradeId}": {
+      "schema": "GradeEntry",
+      "description": "Flat ownerId-scoped collection of individual SA and EX grade records."
+    },
+    "/academicProfiles/{profileId}": {
+      "schema": "AcademicProfile",
+      "description": "Per-user settings and computed summary snapshot keyed by Firebase Auth UID."
+    },
+    "/webuntisSnapshots/{snapshotId}": {
+      "schema": "WebUntisSnapshot",
+      "description": "Per-user cached WebUntis timetable, holidays, and attendance snapshot keyed by Firebase Auth UID (no secrets stored)."
+    },
+    "/calendarEvents/{eventId}": {
+      "schema": "CalendarEvent",
+      "description": "Flat ownerId-scoped collection of school events, exam dates, and Saturday class blocks."
+    }
+  }
+}

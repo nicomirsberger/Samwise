@@ -1,0 +1,29 @@
+# Cloud Run source deployment ignores (Google Cloud Buildpacks runs `npm run build` + `npm start`).
+# Note: `firebase-applet-config.json` is intentionally NOT excluded here so optional Cloud Mode
+# deployments pick up your local config when present (it stays excluded from Git via `.gitignore`).
+
+# Version control & editor scratch
+/.git/
+/.gitignore
+/.superpowers/
+
+# Dependencies & local build artifacts (rebuilt cleanly in Cloud Buildpacks)
+/node_modules/
+/dist/
+/coverage/
+/bun.lock
+
+# Environment files & caches
+/.env
+/.env.*
+/.cache/
+/.turbo/
+*.map
+*.tsbuildinfo
+
+# Firebase CLI / metadata files not needed at Cloud Run runtime
+/.firebaserc
+/firebase.json
+/firestore.rules
+/firebase-blueprint.json
+/eslint.config.js

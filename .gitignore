@@ -1,0 +1,16 @@
+# Dependencies & build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.map
+
+# Environment & local Firebase project configs
+.env
+.env.*
+firebase-applet-config.json
+.firebaserc
+
+# Editor & scratch files
+.DS_Store
+.superpowers/
