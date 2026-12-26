@@ -1,0 +1,17 @@
+/* Latin subsets only, bundled by Vite. Both fonts are licensed under the SIL OFL 1.1. */
+@font-face {
+  font-family: 'Familjen Grotesk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 700;
+  src: url('@fontsource-variable/familjen-grotesk/files/familjen-grotesk-latin-wght-normal.woff2')
+    format('woff2');
+}
+
+@font-face {
+  font-family: 'Sedgwick Ave';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400;
+  src: url('@fontsource/sedgwick-ave/files/sedgwick-ave-latin-400-normal.woff2') format('woff2');
+}

@@ -1,0 +1,19 @@
+# Dependencies & build output
+node_modules/
+dist/
+coverage/
+*.tsbuildinfo
+*.map
+
+# Environment & local Firebase project configs
+.env
+.env.*
+firebase-applet-config.json
+.firebaserc
+
+# Settings of one school (see schule.example.json)
+schule.json
+
+# Editor & scratch files
+.DS_Store
+.superpowers/

@@ -1,0 +1,308 @@
+@import 'tailwindcss';
+@import './fonts.css';
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* The design language is described in DESIGN.md, the building blocks in src/ui/README.md. */
+@theme static {
+  --font-druck: 'Familjen Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-hand: 'Sedgwick Ave', 'Segoe Print', 'Bradley Hand', cursive;
+  --default-font-family: var(--font-druck);
+
+  --color-blatt: #ffffff;
+  --color-druck: #15181c;
+  --color-rotstift: #c91a28;
+  --color-tinte: #1447a0;
+  --color-bleistift: #5c646d;
+  --color-marker: #ffe45c;
+  --color-kaestchen: #e0eaf0;
+  /* The columns and hours of the timetable, a little stronger than the squares. */
+  --color-linie: #bccdd8;
+  --color-rand: #e58a90;
+  /* Text on a tinte or marker surface, and the surface of a pressed or hovered row. */
+  --color-auf-tinte: #ffffff;
+  --color-auf-marker: #15181c;
+  --color-taste: #eef3f8;
+
+  --text-satz: min(2.25rem, 9.4vw);
+  --text-satz--line-height: 1.06;
+  --text-satz--letter-spacing: -0.022em;
+  --text-satz--font-weight: 700;
+  --text-fach: 1.875rem;
+  --text-fach--line-height: 1.08;
+  --text-fach--letter-spacing: -0.02em;
+  --text-fach--font-weight: 700;
+  --text-titel: 1.3125rem;
+  --text-titel--line-height: 1.6875rem;
+  --text-titel--letter-spacing: -0.01em;
+  --text-titel--font-weight: 700;
+  --text-zeile: 1.125rem;
+  --text-zeile--line-height: 1.375rem;
+  --text-zeile--font-weight: 600;
+  --text-text: 1.0625rem;
+  --text-text--line-height: 1.5rem;
+  --text-klein: 0.9375rem;
+  --text-klein--line-height: 1.25rem;
+  --text-mini: 0.8125rem;
+  --text-mini--line-height: 1rem;
+
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+
+  --breakpoint-desk: 65rem;
+}
+
+/* Inline, so that the values can change per section and per width. */
+@theme inline {
+  --spacing-seite: var(--seite);
+  --spacing-rand: var(--rand);
+  --spacing-k: 18px;
+}
+
+@layer base {
+  :root {
+    --seite: 16px;
+    --rand: 90px;
+    color-scheme: light;
+  }
+
+  @media (min-width: 48rem) {
+    :root {
+      --seite: 27px;
+    }
+  }
+
+  /* Dark: a neutral grey sheet with the same voices. */
+  .dark {
+    --color-blatt: #24272c;
+    --color-druck: #f2f3f5;
+    --color-rotstift: #ff9f94;
+    --color-tinte: #9fc8ff;
+    --color-bleistift: #adb3bc;
+    --color-marker: #ffe27a;
+    --color-kaestchen: #363a42;
+    --color-linie: #4b515b;
+    --color-rand: #a9625d;
+    --color-auf-tinte: #15181c;
+    --color-taste: #333840;
+    color-scheme: dark;
+  }
+
+  html {
+    background: var(--color-blatt);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  /* A focused control must not end up behind the sticky buttons or the fixed navigation. */
+  html:has(.sticky-bar) {
+    scroll-padding-top: 72px;
+  }
+
+  html {
+    scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom));
+  }
+
+  body {
+    background: var(--color-blatt);
+    color: var(--color-druck);
+    font-size: var(--text-text);
+    line-height: var(--text-text--line-height);
+    font-variant-numeric: lining-nums tabular-nums;
+    overscroll-behavior-y: none;
+  }
+
+  ::selection {
+    background: var(--color-tinte);
+    color: var(--color-auf-tinte);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--color-tinte);
+    outline-offset: 2px;
+  }
+
+  button,
+  label,
+  summary {
+    touch-action: manipulation;
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+  select,
+  textarea {
+    width: 100%;
+    min-width: 0;
+    min-height: 54px;
+    padding: 0 9px;
+    border: 1.5px solid var(--color-tinte);
+    border-radius: 0;
+    background: var(--color-blatt);
+    color: var(--color-tinte);
+    font-size: var(--text-text);
+    font-weight: 600;
+  }
+
+  /* Browsers add an inset of their own here. */
+  select {
+    padding-left: 5px;
+  }
+
+  /* iOS centres dates and gives them a size of their own. */
+  input[type='date'],
+  input[type='time'] {
+    appearance: none;
+    text-align: left;
+  }
+
+  input::-webkit-date-and-time-value {
+    text-align: left;
+  }
+
+  textarea {
+    padding-block: 9px;
+  }
+
+  input::placeholder,
+  textarea::placeholder {
+    color: var(--color-bleistift);
+    font-weight: 400;
+    opacity: 1;
+  }
+
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    border-style: dashed;
+    border-color: var(--color-bleistift);
+    color: var(--color-bleistift);
+    opacity: 1;
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    width: 22px;
+    height: 22px;
+    flex: none;
+    accent-color: var(--color-tinte);
+  }
+
+  /* Drawn by hand, because the native empty box turns muddy on the dark sheet. */
+  input[type='checkbox'] {
+    display: inline-grid;
+    place-content: center;
+    appearance: none;
+    border: 1.5px solid var(--color-tinte);
+    border-radius: 2px;
+    background: var(--color-blatt);
+  }
+
+  input[type='checkbox']:checked {
+    background: var(--color-tinte);
+  }
+
+  input[type='checkbox']:checked::before {
+    content: '';
+    width: 6px;
+    height: 12px;
+    margin-top: -3px;
+    border: solid var(--color-auf-tinte);
+    border-width: 0 2.5px 2.5px 0;
+    transform: rotate(45deg);
+  }
+
+  input[type='checkbox']:disabled {
+    opacity: 0.5;
+  }
+
+  @media (forced-colors: active) {
+    input[type='checkbox'] {
+      appearance: auto;
+    }
+  }
+}
+
+/* Squared paper: only calculations stand on it. Lines start at the page padding. */
+@utility kariert {
+  background:
+    linear-gradient(var(--color-kaestchen) 1px, transparent 1px) 0 0 / 18px 18px,
+    linear-gradient(90deg, var(--color-kaestchen) 1px, transparent 1px) var(--seite) 0 / 18px 18px,
+    var(--color-blatt);
+}
+
+/* As many whole squares as fit, plus the closing line. */
+@utility kaestchen-breit {
+  width: 100%;
+  width: calc(round(down, 100%, 18px) + 1px);
+}
+
+@utility safe-bottom {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
+/* Buttons that stay at the top while a list scrolls below; the line appears once they stick. */
+.sticky-bar {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.sticky-bar > * {
+  border-bottom: 1px solid var(--color-kaestchen);
+}
+
+@supports (container-type: scroll-state) {
+  .sticky-bar {
+    container-type: scroll-state;
+  }
+
+  .sticky-bar > * {
+    border-color: transparent;
+  }
+
+  @container scroll-state(stuck: top) {
+    .sticky-bar > * {
+      border-color: var(--color-druck);
+    }
+  }
+}
+
+@keyframes write {
+  from {
+    clip-path: inset(-10% 100% -10% -10%);
+  }
+  to {
+    clip-path: inset(-10%);
+  }
+}
+
+@keyframes sheet-up {
+  from {
+    opacity: 0;
+    transform: translateY(32px);
+  }
+}
+
+.animate-write {
+  animation: write 420ms var(--ease-in-out) both;
+}
+
+.animate-write-after {
+  animation: write 260ms 380ms var(--ease-out) both;
+}
+
+.animate-sheet-up {
+  animation: sheet-up 240ms var(--ease-out);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-write,
+  .animate-write-after,
+  .animate-sheet-up {
+    animation: none;
+  }
+}
